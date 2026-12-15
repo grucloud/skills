@@ -70,4 +70,17 @@ description: Write or review JavaScript built with Rubico pipelines (pipe, all, 
 - Import the main API from the default export, `import rubico from "rubico"; const { pipe, all, ... } = rubico;`. In Node ESM, import extensions from their files: `import callProp from "rubico/x/callProp.js";`.
 - Use the version pinned in the package's `package.json` and check its API there.
 
+## Review checklist
+
+Before finishing, search the files changed for each pattern below, and fix each hit by changing the function it calls, its signature included, not by wrapping it: the rules are about the shape of functions as much as about their bodies. The patterns are for `grep -nE`; a hit may be a false positive, read it.
+
+1. A lambda that only repacks its argument into an options object, `(readAlbum) => photosResource({ db, readAlbum })`, `(applied) => migrate({ db, applied })`: curry the function, configuration first, `photosResource({ db })`, `migrate(db)`. `\(?[a-zA-Z]+\)? => [a-zA-Z.]+\(\{[^}]*\}\)`
+2. A call in data-last form, `filter(...)(properties)`, `forEach(...)(items)`, `text(12, 16)(file)`: feed the data into `pipe` first. `\)\([a-z][A-Za-z.]*\)`
+3. An eager pipe starting from a computed value, `pipe(fetch(url), [...])`, `pipe(statements.one.get(id), [...])`, `` pipe(`${a}...`, [...]) ``: start from the raw input and make the computation a stage. `pipe\([a-zA-Z.]+\(|pipe\(`
+4. An eager pipe whose value is a function, `pipe(getResponse, [respond, createServer])`: it composes, it doesn't run. Name the pipeline and call it with the function, `const serverOf = pipe([respond, createServer]); serverOf(getResponse)`. Read each `pipe(name, [` whose `name` is a function.
+5. A block body, a factory defining stages over its configuration: move them to the module, curried with it. `=> \{$`
+6. Inline operators and statements in place of combinators: `and`, `or`, `not`, `eq`, `lt`, `switchCase`, `isFunction`, `tryCatch`, a rejected promise. ` && | \|\| | \? .* : |typeof |=> !|\basync |\bawait |\bthrow |\bif \(`
+7. A wrapper around a function passed as it is, `(value) => value`, `(text) => JSON.parse(text)`: `identity`, `JSON.parse`. A method that needs its `this`, `(id) => statements.one.get(id)`, stays wrapped, and so does `(error) => Promise.reject(error)`. `\(?[a-z]+\)? => [a-zA-Z.]+\([a-z]+\),?$|\(([a-z]+)\) => [a-z]+,?$`
+8. A regular expression where a native parser or a string method does: `/\^|new RegExp|\.test\(|replaceAll\(/`
+
 Prefer the combinator that matches the data flow over the shortest code. See [GruCloud core](https://github.com/grucloud/grucloud/tree/main/packages/core) for examples of the style.
