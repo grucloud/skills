@@ -5,6 +5,8 @@ description: Write or review JavaScript built with Rubico pipelines (pipe, all, 
 
 # Rubico pipelines
 
+Apply this style across the entire repo — library modules, examples, test helpers, and test files alike.
+
 ## Core philosophy: DATA FIRST
 
 **Data first is the #1 rule of Rubico.** Always put the raw data first (`pipe(data, [stage1, stage2, ...])`) and flow it left-to-right through stages. Never put the data last or wrap pre-transformed expressions:
@@ -14,6 +16,7 @@ description: Write or review JavaScript built with Rubico pipelines (pipe, all, 
 - Never call a combinator or curried helper in data-last form (`fn(cfg)(data)`, `switchCase([...])(data)`, `find(get("error"))(get("challenges", [])(body))`, `() => loadOrRenewCertificate({ renewBeforeDays })({ certPath, renew })`): feed the data into `pipe` first instead (`pipe(data, [switchCase([...])])`, `pipe(body, [get("challenges", []), find(get("error"))])`, `pipe({ certPath, renew }, [loadOrRenewCertificate({ renewBeforeDays }), ...])`).
 - Never write inside-out nested wrapper calls like `({ token }) => unlink(join(challengeDir, token))`, `(cn) => derSequence([derSet([derSequence([derOid(OID_CN), derUtf8String(cn)])])])`, or `(items) => derTag(0x30)(Buffer.concat(items))` — express every step left-to-right in a `pipe([...])` (`pipe([get("token"), joinIn(challengeDir), unlink])`, `pipe([derUtf8String, (value) => [derOid(OID_CN), value], derSequence, wrap, derSet, wrap, derSequence])`, `pipe([Buffer.concat, derTag(0x30)])`).
 - At the entry point, start directly from the raw inputs (`process.argv`, `process.env`, `{ domains, contact }`) and derive defaults or computed fields inside `all({ ... })` or `assign({ ... })`: `pipe(process.argv, [all({ base: get(2, "origin/main"), root: () => root }), tryCatch(main, report)])`.
+- Inside `assign({ ... })` and `all({ ... })`, pipe extracted fields data-first instead of wrapping destructured calls: write `assign({ fresh: pipe([get("acmeServer.directoryUrl"), getFreshNonce]) })`, not `assign({ fresh: ({ acmeServer }) => getFreshNonce(acmeServer.directoryUrl) })`.
 
 ## Rule #2: Design functions for currying and composition
 
@@ -22,7 +25,7 @@ description: Write or review JavaScript built with Rubico pipelines (pipe, all, 
 - Never mix configuration and piped data in one parameter object (`startChallengeHttpServer({ port, challenges })`, requiring `({ challenges }) => startChallengeHttpServer({ port: httpPort, challenges })`): curry the config first (`startChallengeHttpServer({ port })`) so it returns a pipeline stage: `pipe([get("challenges"), startChallengeHttpServer({ port: httpPort })])`.
 - Accept only the data value the function actually transforms, not the caller's container shape — move field extraction (`get("challenges")`) out to the caller so the function works directly standalone as well (`pipe(challenges, [startChallengeHttpServer({ port: 0 })])`).
 - Keep options objects for configuration, not mixed with the piped data: `loadOrRenewCertificate({ renewBeforeDays })` expects `{ certPath, renew }`, `output("git")` takes `args`, and `joinIn("account.json")` takes `dir` (`assign({ accountPath: pipe([get("stateDir"), joinIn("account.json")]) })` rather than `({ stateDir: dir }) => joinIn(dir)("account.json")`).
-- Name reusable helpers by partial application: `const pnpm = run("pnpm");`, `const joinAccount = joinIn("account.json");`.
+- Name reusable helpers by partial application: `const pnpm = run("pnpm");`, `const joinAccount = joinIn("account.json");`. Replace one-off argument-binding lambdas like `(dir) => join(dir, prefix)` with a curried helper (`joinIn(prefix)`), and extract repeated helpers (`joinIn`, `makeTempDir`, `closeHttpServer`) into a shared module (e.g. `test/helpers.js`) instead of duplicating them across files.
 
 ## Shape of a pipeline
 
@@ -37,20 +40,21 @@ description: Write or review JavaScript built with Rubico pipelines (pipe, all, 
 - The value of an eager pipe must not be a function: `pipe(f, g)` composes. A promise value is awaited.
 - Seed the state before deriving fields, `(events) => ({ events })`, then `assign({ overrides: pipe([get("events"), filter(isException)]) })`. Use `all({ ... })` to build an object of several derivations of the same value.
 - Replace a field of an object with `assign`, which keeps the other fields: `const parseImages = assign({ images: pipe([get("images"), JSON.parse]) })` for a database row with a JSON column, rather than taking the field out and spreading the rest back, `({ images, ...photo }) => ({ ...photo, images: JSON.parse(images) })`.
+- Rubico `assign` shallow-clones the object: derive all fields a closure needs via `assign` before attaching listeners or callbacks in `tap` (`tap((state) => state.server.on("request", handleRequest(state)))`), rather than mutating state later with `tap((state) => Object.assign(state, ...))`.
 
 ## Stages
 
-- Pass a function directly rather than wrapping it: `resolve`, not `() => resolve()`; `JSON.parse`, not `(text) => JSON.parse(text)`.
-- Stages that need `this` stay wrapped: `(name) => libraries.has(name)`, `(id) => statements.one.get(id)`. A bare `libraries.has` loses its receiver.
+- Pass a function directly rather than wrapping it: `resolve`, not `() => resolve()`; `createAcmeServer`, not `() => createAcmeServer()`; `JSON.parse`, not `(text) => JSON.parse(text)`.
+- Stages that need `this` stay wrapped: `(name) => libraries.has(name)`, `(id) => statements.one.get(id)`, `(item) => list.push(item)`. A bare `libraries.has` or `list.push` loses its receiver.
 - Use `callProp` for a method call on the value, with its arguments: `callProp("split", "\n")` rather than `(text) => text.split("\n")`; `pipe([get("event"), callProp("isRecurring")])` for a nested call.
-- Use `prepend` and `append` from `rubico/x` for strings and arrays: `map(prepend("  "))` rather than `map((name) => \`  ${name}\`)`.
+- Use `prepend` and `append` from `rubico/x` for strings and arrays: `map(prepend("  "))` rather than `map((name) => \`  ${name}\`)`. Note that `prepend`/`append` expect a string or Array, so convert numbers with `String` first.
 - `get("path", default)` reads with a default; `get(["scripts", script])` reads a path with a dynamic key.
 - Turn an object read through its methods into a plain one before reading its fields: `get("from")` reads a property, not a method, so on `url.searchParams`, a `URLSearchParams`, it gives `undefined`. Start the pipe with `Object.fromEntries`, then read with `get` and add with `assign`: `pipe(url.searchParams, [Object.fromEntries, assign({ property: () => statements.published.get(id) }), switchCase([not(get("property")), notFound("Property not found."), ...])])`, rather than `all({ from: callProp("get", "from"), to: callProp("get", "to") })` field by field. The same for `Headers` and `FormData`, iterables of entries, and `Object.fromEntries(map)` for a `Map`.
 
 ## Collections and comparisons
 
 - Use `map`, `map.series` (for sequential async iteration instead of custom recursive helpers), `map.pool` (for bounded concurrency), `filter`, `flatMap`, `some`, `every`. Take one field from each item with `pluck("name")` rather than `map(get("name"))`; `pick(["id", "name"])` keeps keys of one object and returns an object — use `pick(["status"])` rather than `({ status }) => ({ status })`, and combine `assign` + `pick` to enrich and project an object in a pipeline.
-- Compare with `eq`, `gt`, `gte`, `lt`, `lte`: `eq(get("status"), "available")`, `gt(size, 0)`, rather than `(count) => count > 0`. Check emptiness with `isEmpty` / `not(isEmpty)`.
+- Compare with `eq`, `gt`, `gte`, `lt`, `lte`: `eq(get("status"), "available")`, `gt(size, 0)`, rather than `(count) => count > 0`. In `rubico@2.x`, `eq(left, right)` invokes `left` on the input and compares against `right` as a value — do not pass a second getter like `eq(get("a"), get("b"))`. Check emptiness with `isEmpty` / `not(isEmpty)`.
 - Check membership with `isIn` from `rubico/x`, given the container only: `const isPropertyKind = isIn(["flat", "house"]);` rather than `(value) => ["flat", "house"].includes(value)`. On a string container it matches substrings: keep the container an array or a `Set`.
 - Compose predicates with `and`, `or`, `not`, `every`, and `some`, and check types/emptiness with `isString`, `isObject`, `isEmpty` from `rubico/x` rather than writing inline JS `&&`, `||`, `!`, `typeof`, or `.every(...)`: e.g. `and([gt(size, 0), lte(size, 253), pipe([callProp("split", "."), every(isValidLabel)])])` instead of `(ascii) => ascii.length > 0 && ascii.length <= 253 && ascii.split(".").every(isValidLabel)`.
 - `flatten` splits strings into characters: build argument lists with array spreads, `["--filter", name]` via `flatMap`, not `flatten`.
@@ -80,8 +84,8 @@ Before finishing, search the files changed for each pattern below, and fix each 
 4. An eager pipe whose value is a function, `pipe(getResponse, [respond, createServer])`: it composes, it doesn't run. Name the pipeline and call it with the function, `const serverOf = pipe([respond, createServer]); serverOf(getResponse)`. Read each `pipe(name, [` whose `name` is a function.
 5. A block body, a factory defining stages over its configuration: move them to the module, curried with it. `=> \{$`
 6. Inline operators and statements in place of combinators: `and`, `or`, `not`, `eq`, `lt`, `switchCase`, `isFunction`, `tryCatch`, a rejected promise. ` === | !== | && | \|\| | \? .* : |typeof |=> !|\basync |\bawait |\bthrow |\bif \(`
-7. A wrapper around a function passed as it is, `(value) => value`, `(text) => JSON.parse(text)`: `identity`, `JSON.parse`. A method that needs its `this`, `(id) => statements.one.get(id)`, stays wrapped, and so does `(error) => Promise.reject(error)`. `\(?[a-z]+\)? => [a-zA-Z.]+\([a-z]+\),?$|\(([a-z]+)\) => [a-z]+,?$`
+7. A wrapper around a function passed as it is, `(value) => value`, `() => createAcmeServer()`, `(text) => JSON.parse(text)`: `identity`, `createAcmeServer`, `JSON.parse`. A method that needs its `this`, `(id) => statements.one.get(id)` or `(item) => list.push(item)`, stays wrapped, and so does `(error) => Promise.reject(error)`. `\(\) => [a-zA-Z.]+\(\)|\(?[a-z]+\)? => [a-zA-Z.]+\([a-z]+\),?$|\(([a-z]+)\) => [a-z]+,?$`
 8. A regular expression where a native parser or a string method does: `/\^|new RegExp|\.test\(|replaceAll\(/`
-9. An object-building lambda deriving multiple fields from the same value, `(state) => ({ url: state.baseUrl, port: state.server.address().port })`: use Rubico `all({ ... })`, `pick([...])`, or `assign({ ... })`. `=> \(\{`
+9. An object-building lambda deriving multiple fields from the same value, `(state) => ({ url: state.baseUrl, port: state.server.address().port })`, or a destructuring field-call lambda inside `assign`/`all`, `({ x }) => fn(x.y)`: use `all({ ... })`, `pick([...])`, `assign({ ... })`, or `pipe([get("x.y"), fn])`. `=> \(\{|\(\{ [^}]+ \}\) => [a-zA-Z.]+\(`
 
 Prefer the combinator that matches the data flow over the shortest code. See [GruCloud core](https://github.com/grucloud/grucloud/tree/main/packages/core) for examples of the style.
