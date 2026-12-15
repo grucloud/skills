@@ -26,6 +26,7 @@ Apply this style across the entire repo — library modules, examples, test help
 - Accept only the data value the function actually transforms, not the caller's container shape — move field extraction (`get("challenges")`) out to the caller so the function works directly standalone as well (`pipe(challenges, [startChallengeHttpServer({ port: 0 })])`).
 - Keep options objects for configuration, not mixed with the piped data: `loadOrRenewCertificate({ renewBeforeDays })` expects `{ certPath, renew }`, `output("git")` takes `args`, and `joinIn("account.json")` takes `dir` (`assign({ accountPath: pipe([get("stateDir"), joinIn("account.json")]) })` rather than `({ stateDir: dir }) => joinIn(dir)("account.json")`).
 - Name reusable helpers by partial application: `const pnpm = run("pnpm");`, `const joinAccount = joinIn("account.json");`. Replace one-off argument-binding lambdas like `(dir) => join(dir, prefix)` with a curried helper (`joinIn(prefix)`), and extract repeated helpers (`joinIn`, `makeTempDir`, `closeHttpServer`) into a shared module (e.g. `test/helpers.js`) instead of duplicating them across files.
+- Prefer a single parameter (one value, or a single destructured object `({ buf, offset }) => ...`) over multiple positional parameters `(buf, offset) => ...`, so functions plug directly into `pipe`, `assign`, `all`, and `map` (`assign({ meta: readTlvLength })` rather than `assign({ meta: ({ buf, offset }) => readTlvLength(buf, offset) })`).
 
 ## Shape of a pipeline
 
@@ -80,7 +81,7 @@ Before finishing, search the files changed for each pattern below, and fix each 
 
 1. A lambda that only repacks its argument into an options object, `(readAlbum) => photosResource({ db, readAlbum })`, `(applied) => migrate({ db, applied })`: curry the function, configuration first, `photosResource({ db })`, `migrate(db)`. `\(?[a-zA-Z]+\)? => [a-zA-Z.]+\(\{[^}]*\}\)`
 2. A call in data-last form, `filter(...)(properties)`, `forEach(...)(items)`, `text(12, 16)(file)`: feed the data into `pipe` first. `\)\([a-z][A-Za-z.]*\)`
-3. An eager pipe starting from a computed value, `pipe(fetch(url), [...])`, `pipe(statements.one.get(id), [...])`, `` pipe(`${a}...`, [...]) ``: start from the raw input and make the computation a stage. `pipe\([a-zA-Z.]+\(|pipe\(`
+3. An eager pipe starting from a computed value or indexed lookup, `pipe(fetch(url), [...])`, `pipe(statements.one.get(id), [...])`, `` pipe(`${a}...`, [...]) ``, `pipe(buf[offset + 1], [...])` (use `pipe(buf, [callProp("at", offset + 1), ...])` or `get(...)`): start from the raw input and make the computation a stage. `pipe\([a-zA-Z.]+\(|pipe\(|pipe\([^,\n]+\[`
 4. An eager pipe whose value is a function, `pipe(getResponse, [respond, createServer])`: it composes, it doesn't run. Name the pipeline and call it with the function, `const serverOf = pipe([respond, createServer]); serverOf(getResponse)`. Read each `pipe(name, [` whose `name` is a function.
 5. A block body, a factory defining stages over its configuration: move them to the module, curried with it. `=> \{$`
 6. Inline operators and statements in place of combinators: `and`, `or`, `not`, `eq`, `lt`, `switchCase`, `isFunction`, `tryCatch`, a rejected promise. ` === | !== | && | \|\| | \? .* : |typeof |=> !|\basync |\bawait |\bthrow |\bif \(`
