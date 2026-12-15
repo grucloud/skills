@@ -15,6 +15,15 @@ description: Write or review JavaScript built with Rubico pipelines (pipe, all, 
 - Never write inside-out nested wrapper calls like `({ token }) => unlink(join(challengeDir, token))`, `(cn) => derSequence([derSet([derSequence([derOid(OID_CN), derUtf8String(cn)])])])`, or `(items) => derTag(0x30)(Buffer.concat(items))` — express every step left-to-right in a `pipe([...])` (`pipe([get("token"), joinIn(challengeDir), unlink])`, `pipe([derUtf8String, (value) => [derOid(OID_CN), value], derSequence, wrap, derSet, wrap, derSequence])`, `pipe([Buffer.concat, derTag(0x30)])`).
 - At the entry point, start directly from the raw inputs (`process.argv`, `process.env`, `{ domains, contact }`) and derive defaults or computed fields inside `all({ ... })` or `assign({ ... })`: `pipe(process.argv, [all({ base: get(2, "origin/main"), root: () => root }), tryCatch(main, report)])`.
 
+## Rule #2: Design functions for currying and composition
+
+**Design every function around currying before writing its body.** Separate configuration (fixed options known upfront) from the data flowing through the pipeline, one concern per parameter list: `({ config }) => pipe([...])` or `(fixed) => (data) => ...`.
+
+- Never mix configuration and piped data in one parameter object (`startChallengeHttpServer({ port, challenges })`, requiring `({ challenges }) => startChallengeHttpServer({ port: httpPort, challenges })`): curry the config first (`startChallengeHttpServer({ port })`) so it returns a pipeline stage: `pipe([get("challenges"), startChallengeHttpServer({ port: httpPort })])`.
+- Accept only the data value the function actually transforms, not the caller's container shape — move field extraction (`get("challenges")`) out to the caller so the function works directly standalone as well (`pipe(challenges, [startChallengeHttpServer({ port: 0 })])`).
+- Keep options objects for configuration, not mixed with the piped data: `loadOrRenewCertificate({ renewBeforeDays })` expects `{ certPath, renew }`, `output("git")` takes `args`, and `joinIn("account.json")` takes `dir` (`assign({ accountPath: pipe([get("stateDir"), joinIn("account.json")]) })` rather than `({ stateDir: dir }) => joinIn(dir)("account.json")`).
+- Name reusable helpers by partial application: `const pnpm = run("pnpm");`, `const joinAccount = joinIn("account.json");`.
+
 ## Shape of a pipeline
 
 - Take inputs explicitly, as parameters, not from module globals: `const rootName = pipe([readPackage, get("name")])` called with `rootName(root)`, rather than a function reading a global `root`.
@@ -30,7 +39,6 @@ description: Write or review JavaScript built with Rubico pipelines (pipe, all, 
 
 ## Stages
 
-- Curry a function used as a stage with its fixed parameters first and the data last, one parameter per call: `const output = (command) => (args) => execFileSync(command, args, { encoding: "utf8" }).trim();`, `const joinIn = (name) => (dir) => join(dir, name);`. Then `output("git")` and `joinIn("account.json")` are stages taking the data from the pipeline: `pipe(["merge-base", base, "HEAD"], [output("git")])`, `assign({ accountPath: pipe([get("stateDir"), joinIn("account.json")]) })` rather than `({ stateDir: dir }) => joinIn(dir)("account.json")`. Partial application names a helper, `const pnpm = run("pnpm");`. An options object, `({ command, args }) =>`, needs a wrapper at each call: keep options objects for configuration, not for the data a stage receives.
 - Pass a function directly rather than wrapping it: `resolve`, not `() => resolve()`; `JSON.parse`, not `(text) => JSON.parse(text)`.
 - Stages that need `this` stay wrapped: `(name) => libraries.has(name)`, `(id) => statements.one.get(id)`. A bare `libraries.has` loses its receiver.
 - Use `callProp` for a method call on the value, with its arguments: `callProp("split", "\n")` rather than `(text) => text.split("\n")`; `pipe([get("event"), callProp("isRecurring")])` for a nested call.
