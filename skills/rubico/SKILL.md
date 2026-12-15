@@ -41,7 +41,7 @@ Apply this style across the entire repo — library modules, examples, test help
 - The value of an eager pipe must not be a function: `pipe(f, g)` composes. A promise value is awaited.
 - Seed the state before deriving fields, `(events) => ({ events })`, then `assign({ overrides: pipe([get("events"), filter(isException)]) })`. Use `all({ ... })` to build an object of several derivations of the same value.
 - Replace a field of an object with `assign`, which keeps the other fields: `const parseImages = assign({ images: pipe([get("images"), JSON.parse]) })` for a database row with a JSON column, rather than taking the field out and spreading the rest back, `({ images, ...photo }) => ({ ...photo, images: JSON.parse(images) })`.
-- Rubico `assign` shallow-clones the object: derive all fields a closure needs via `assign` before attaching listeners or callbacks in `tap` (`tap((state) => state.server.on("request", handleRequest(state)))`), rather than mutating state later with `tap((state) => Object.assign(state, ...))`.
+- Never mutate objects in place with `Object.assign(target, ...)` or direct property assignment (`entry.status = ...`). Use Rubico `assign({ ... })` to produce an updated shallow clone and, for `Map`-backed state, store the new object back via `tap((updated) => map.set(key, updated))`. Because `assign` shallow-clones, derive all fields a closure needs via `assign` before attaching listeners or callbacks in `tap` (`tap((state) => state.server.on("request", handleRequest(state)))`). Keep `Object.assign` only for attaching metadata to `new Error(...)`.
 
 ## Stages
 
@@ -88,5 +88,6 @@ Before finishing, search the files changed for each pattern below, and fix each 
 7. A wrapper around a function passed as it is, `(value) => value`, `() => createAcmeServer()`, `(text) => JSON.parse(text)`: `identity`, `createAcmeServer`, `JSON.parse`. A method that needs its `this`, `(id) => statements.one.get(id)` or `(item) => list.push(item)`, stays wrapped, and so does `(error) => Promise.reject(error)`. `\(\) => [a-zA-Z.]+\(\)|\(?[a-z]+\)? => [a-zA-Z.]+\([a-z]+\),?$|\(([a-z]+)\) => [a-z]+,?$`
 8. A regular expression where a native parser or a string method does: `/\^|new RegExp|\.test\(|replaceAll\(/`
 9. An object-building lambda deriving multiple fields from the same value, `(state) => ({ url: state.baseUrl, port: state.server.address().port })`, or a destructuring field-call/pipe lambda like `({ x }) => fn(x.y)` or `({ x }) => pipe(x, [...])`: use `all({ ... })`, `pick([...])`, `assign({ ... })`, `pipe([get("x.y"), fn])`, or `pipe([get("x"), ...])`. `=> \(\{|\(\{ [^}]+ \}\) => [a-zA-Z.]+\(`
+10. In-place object mutation, `Object.assign(entry, { ... })`: derive a new object with Rubico `assign({ ... })` (and write back with `Map.set` for stored entries); reserve `Object.assign` strictly for attaching metadata to `new Error(...)`. `Object\.assign\(`
 
 Prefer the combinator that matches the data flow over the shortest code. See [GruCloud core](https://github.com/grucloud/grucloud/tree/main/packages/core) for examples of the style.
