@@ -1,0 +1,55 @@
+---
+name: rubico
+description: Write or review JavaScript built with Rubico pipelines (pipe, all, assign, switchCase, tryCatch, map, filter, rubico/x). Use for any code that imports rubico, in any repo.
+---
+
+# Rubico pipelines
+
+## Shape of a pipeline
+
+- Take inputs explicitly, as parameters, not from module globals: `const rootName = pipe([readPackage, get("name")])` called with `rootName(root)`, rather than a function reading a global `root`.
+- Run work that closes over its inputs with an eager pipe, `pipe(value, [...])`: `const checkProperties = ({ listings, from, to }) => pipe(listings, [map(checkProperty)]);`. Use `pipe([...])` for reusable stages that take the value of the preceding stage.
+- When a function passes its whole input to the pipe, unchanged, it is that pipeline: `const testChanged = pipe([assign({ since }), ...])`, not `const testChanged = ({ base, root }) => pipe({ base, root }, [...])`: the first stage receives that input already. Don't destructure fields a stage only forwards. Keep the eager form for a pipe that starts from something else, such as one field or a value it reads.
+- Take a parameter a later stage needs from the scope, rather than carrying it through the pipe: `({ month, count }) => pipe(month, [firstDay, toDate, (first) => new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + count)), ...])`, not `pipe([assign({ first: pipe([get("month"), firstDay, toDate]) }), ({ first, count }) => ..., ...])`. An `assign` or a `get` that only keeps a parameter for a later stage adds an object and a stage for nothing; the pipe starts from the one value it transforms.
+- Data first, always: give an eager pipe its raw input first and make each transformation a stage, `pipe(body, [normalize, validated(save)])`, rather than `pipe(normalize(body), [...])`, `pipe([() => normalize(body), ...])()`, `switchCase([...])(normalize(body))`, `find(get("error"))(get("challenges", [])(body))`, or `pipe(fetchAuthz(cfg)(url), [...])` — start from the raw data instead (`pipe(body, [get("challenges", []), find(get("error"))])`, `pipe(url, [fetchAuthz(cfg), ...])`). Likewise, never write inside-out nested wrapper calls like `({ token }) => unlink(join(challengeDir, token))`, `(cn) => derSequence([derSet([derSequence([derOid(OID_CN), derUtf8String(cn)])])])`, or `(items) => derTag(0x30)(Buffer.concat(items))` — express every step left-to-right in a `pipe([...])` (`pipe([get("token"), joinIn(challengeDir), unlink])`, `pipe([derUtf8String, (value) => [derOid(OID_CN), value], derSequence, wrap, derSet, wrap, derSequence])`, `pipe([Buffer.concat, derTag(0x30)])`). At the entry point, start from the inputs: `pipe({ base: process.argv[2] ?? "origin/main", root }, [tryCatch(main, report)])`.
+- Avoid block-bodied functions with local `const` variables just to compute an intermediate value before returning a `pipe`: write `const isWithinDir = pipe([resolve, relativeTo, (toRel) => pipe([toRel, ...])])`, not `(baseDir) => { const resolvedBase = resolve(baseDir); return pipe([...]); }`.
+- Extract a nested object once at the start of a pipe (`get("body", {})`, then `get("detail")`) rather than repeating dotted paths (`get("body.detail")`, `get("body.type")`) across later stages.
+- Fetch static or once-per-client dependencies upfront and pass them explicitly into factories (`createAcmeClient` -> `fetchDirectory` -> `buildClient({ ... })(directory)`) rather than lazily caching and mutating promise state inside closures.
+- The value of an eager pipe must not be a function: `pipe(f, g)` composes. A promise value is awaited.
+- Seed the state before deriving fields, `(events) => ({ events })`, then `assign({ overrides: pipe([get("events"), filter(isException)]) })`. Use `all({ ... })` to build an object of several derivations of the same value.
+- Replace a field of an object with `assign`, which keeps the other fields: `const parseImages = assign({ images: pipe([get("images"), JSON.parse]) })` for a database row with a JSON column, rather than taking the field out and spreading the rest back, `({ images, ...photo }) => ({ ...photo, images: JSON.parse(images) })`.
+
+## Stages
+
+- Curry a function used as a stage with its fixed parameters first and the data last, one parameter per call: `const output = (command) => (args) => execFileSync(command, args, { encoding: "utf8" }).trim();`. `output("git")` is a stage, so the pipe starts from the raw data, `pipe(["merge-base", base, "HEAD"], [output("git")])`, and partial application names a helper, `const pnpm = run("pnpm");`. An options object, `({ command, args }) =>`, needs a wrapper at each call: keep options objects for configuration, not for the data a stage receives.
+- Pass a function directly rather than wrapping it: `resolve`, not `() => resolve()`; `JSON.parse`, not `(text) => JSON.parse(text)`.
+- Stages that need `this` stay wrapped: `(name) => libraries.has(name)`, `(id) => statements.one.get(id)`. A bare `libraries.has` loses its receiver.
+- Use `callProp` for a method call on the value, with its arguments: `callProp("split", "\n")` rather than `(text) => text.split("\n")`; `pipe([get("event"), callProp("isRecurring")])` for a nested call.
+- Use `prepend` and `append` from `rubico/x` for strings and arrays: `map(prepend("  "))` rather than `map((name) => \`  ${name}\`)`.
+- `get("path", default)` reads with a default; `get(["scripts", script])` reads a path with a dynamic key.
+- Turn an object read through its methods into a plain one before reading its fields: `get("from")` reads a property, not a method, so on `url.searchParams`, a `URLSearchParams`, it gives `undefined`. Start the pipe with `Object.fromEntries`, then read with `get` and add with `assign`: `pipe(url.searchParams, [Object.fromEntries, assign({ property: () => statements.published.get(id) }), switchCase([not(get("property")), notFound("Property not found."), ...])])`, rather than `all({ from: callProp("get", "from"), to: callProp("get", "to") })` field by field. The same for `Headers` and `FormData`, iterables of entries, and `Object.fromEntries(map)` for a `Map`.
+
+## Collections and comparisons
+
+- Use `map`, `map.series` (for sequential async iteration instead of custom recursive helpers), `map.pool` (for bounded concurrency), `filter`, `flatMap`, `some`, `every`. Take one field from each item with `pluck("name")` rather than `map(get("name"))`; `pick(["id", "name"])` keeps keys of one object and returns an object — use `pick(["status"])` rather than `({ status }) => ({ status })`, and combine `assign` + `pick` to enrich and project an object in a pipeline.
+- Compare with `eq`, `gt`, `gte`, `lt`, `lte`: `eq(get("status"), "available")`, `gt(size, 0)`, rather than `(count) => count > 0`. Check emptiness with `isEmpty` / `not(isEmpty)`.
+- Check membership with `isIn` from `rubico/x`, given the container only: `const isPropertyKind = isIn(["flat", "house"]);` rather than `(value) => ["flat", "house"].includes(value)`. On a string container it matches substrings: keep the container an array or a `Set`.
+- Compose predicates with `and`, `or`, `not`, `every`, and `some`, and check types/emptiness with `isString`, `isObject`, `isEmpty` from `rubico/x` rather than writing inline JS `&&`, `||`, `!`, `typeof`, or `.every(...)`: e.g. `and([gt(size, 0), lte(size, 253), pipe([callProp("split", "."), every(isValidLabel)])])` instead of `(ascii) => ascii.length > 0 && ascii.length <= 253 && ascii.split(".").every(isValidLabel)`.
+- `flatten` splits strings into characters: build argument lists with array spreads, `["--filter", name]` via `flatMap`, not `flatten`.
+- Avoid regular expressions in predicates and parsers: use a native API that parses or checks the value, `new URL()` and `URL.canParse` for a link, `Object.fromEntries` for the params of a query, `Temporal.PlainDate.from(value, { overflow: "reject" })` compared with its `toString()` for a `YYYY-MM-DD` date. `URLPattern` reads the parts of one URL, but a router matching every request keeps regexes compiled once: in Node 26, `URLPattern` matches about 80 times slower than a compiled `RegExp`. Where no parser checks the format, parse then write back, the value valid when the round trip gives it back: `String(Number(value)) === value` for a whole number without a sign, zeros or spaces, and in the browser (where Temporal isn't everywhere), `new Date(Date.parse(value)).toISOString().slice(0, 10) === value` for a day. String methods for the rest, `startsWith`, `endsWith`, `includes`, `split`, `trim`, often through `callProp`. Keep a regular expression only for a format nothing native covers, such as a slug, an email, or a phone number, short and anchored.
+- Handle dates with `Temporal`, native in Node 26, rather than strings or `Date`: no slicing, gluing, or text comparison of dates. Build a civil date or date-time with `Temporal.PlainDate` or `Temporal.PlainDateTime`, take a day with `Temporal.PlainDate.from(value)`, move one with `.add({ days })`, count days with `.until(other).days`, and compare with `Temporal.PlainDateTime.compare(a, b)` (which accepts dates, date-times, and `YYYY-MM-DD` strings). Turn a value into a string with `toString()` only at the output boundary.
+
+## Control flow and effects
+
+- Branch with `switchCase`, conditional side effects with `tap.if`, recoverable failures with `tryCatch`. No `if` or `throw` statements in pipelines; a failing asynchronous operation is a rejected promise. Always pass the raw value into `pipe(reader, [tryCatch((r) => r.cancel(), () => undefined)])` rather than `pipe(reader.cancel(), [tryCatch(identity, () => undefined)])`: an eager `pipe` awaits a promise first argument before entering `tryCatch`, so its rejection bypasses the catcher.
+- Wrap a side effect in `tap` so the value passes through and the stage reads as a side effect: `tap((error) => console.error(error.message))`, `tap(callProp("exec", sql))`. For each item, `forEach(run)` rather than `map(tap(run))`. Don't hide a side effect in a stage whose return value is discarded, such as `() => console.error(...)`.
+- Return promises from stages and let Rubico sequence them; no `async`/`await` in pipelines, including functions passed to `tryCatch`.
+- A pipe whose stages are all synchronous returns a plain value, not a promise: don't call `.catch` on it. Handle failures with `tryCatch` at the boundary.
+- Since Rubico's `assign` returns a plain object (`{ ...object, ...result }`), when constructing an `Error` with metadata, derive the message and fields in the pipe and attach them to `new Error(message)` with `Object.assign` in the final stage.
+
+## Imports
+
+- Import the main API from the default export, `import rubico from "rubico"; const { pipe, all, ... } = rubico;`. In Node ESM, import extensions from their files: `import callProp from "rubico/x/callProp.js";`.
+- Use the version pinned in the package's `package.json` and check its API there.
+
+Prefer the combinator that matches the data flow over the shortest code. See [GruCloud core](https://github.com/grucloud/grucloud/tree/main/packages/core) for examples of the style.
