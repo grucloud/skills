@@ -11,7 +11,7 @@ In Rubico, `pipe` is polymorphic on its first argument:
 | Intent | Bad | Good |
 | --- | --- | --- |
 | Call `f()`, pass result to `g` (`g(f())`) | `pipe(f, [g])` | `pipe([f, g])()` |
-| Pass the function `f` itself to `g` (`g(f)`) | `pipe(f, [g])` | `const h = pipe([g]); h(f)` (or `g(f)` for one stage) |
+| Pass the function `f` itself to `g` (`g(f)`) | `pipe(f, [g])` | `g(f)` |
 
 ---
 

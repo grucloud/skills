@@ -13,7 +13,7 @@ pipe([map(A), map(B)]);
 **Good**
 
 ```js
-pipe([map(pipe([A, B]))]);
+map(pipe([A, B]));
 ```
 
 ## Why this rule exists
@@ -47,7 +47,7 @@ pipe([map(parseRow), map(normalizeRow)]);
 **Good**
 
 ```js
-pipe([map(pipe([parseRow, normalizeRow]))]);
+map(pipe([parseRow, normalizeRow]));
 ```
 
 **Bad**
@@ -59,7 +59,7 @@ pipe([filter(isPaid), filter(isLate)]);
 **Good**
 
 ```js
-pipe([filter(and([isPaid, isLate]))]);
+filter(and([isPaid, isLate]));
 ```
 
 **Bad**
@@ -71,5 +71,5 @@ pipe([map(balanceOf), some(isNegative)]);
 **Good**
 
 ```js
-pipe([some(pipe([balanceOf, isNegative]))]);
+some(pipe([balanceOf, isNegative]));
 ```

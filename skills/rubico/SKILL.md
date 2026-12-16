@@ -62,7 +62,10 @@ Set a breakpoint on the `console.log` line and inspect `invoice` before stepping
 
 ## 1. DATA FIRST
 
-Pass raw data into `pipe(a, [f, g])` and transform it left-to-right through stages. Never pre-compute inputs before entering `pipe`, feed functions as eager data, or call combinators data-last.
+**Only `pipe` takes eager data.** Pass the raw input to `pipe` and configure other Rubico combinators as stages. Keep the pipeline even for one operation so you can insert a `tap`, set a breakpoint in its callback, or add a stage without rewriting the call.
+
+- **Execute now.** Bad: `map(rows, f)` or `map(f)(rows)` → Good: `pipe(rows, [map(f)])`
+- **Define a reusable stage.** Bad: `pipe([map(f)])` → Good: `map(f)`
 
 - **Raw input first (`rubico/no-eager-computed-pipe`)** ([details](references/no-eager-computed-pipe.md)): start eager `pipe` from the raw value (`a`), not a computed call, template interpolation, indexed lookup, member access, `undefined`, or an object with computed fields. Exempts `Promise.resolve(a)`, `process.env`, and `process.argv`.
   - Bad: `pipe(f(a), [g])` → Good: `pipe(a, [f, g])`
@@ -98,7 +101,7 @@ Pass raw data into `pipe(a, [f, g])` and transform it left-to-right through stag
     - Good: `const joinIn = (file) => (dir) => join(dir, file);` called as `assign({ path: pipe([get("dir"), joinIn("account.json")]) });`
 - **Single parameter or options object:** prefer `(a) => ...` or `({ a, b }) => ...` over positional `(a, b) => ...`, and take dependencies as parameters rather than reading module globals.
 - **No selector parameters (`rubico/no-selector-param`):** take the value directly and let the caller compose `pipe([get("a"), g])`.
-  - Bad: `const f = (g) => pipe([g, h])` → Good: `const f = pipe([h])`, called via `pipe([get("a"), f])`
+  - Bad: `const f = (g) => pipe([g, h]); const run = f(get("a"));` → Good: `const run = pipe([get("a"), h]);`
 - **Function wrappers take an options object:** pass a wrapped handler inside the options object rather than data-last currying `f(a)(g)`.
   - Bad: `f(a)(g)` → Good: `f({ a, handler: g })` (or `f(g)` when nothing else is configured)
 - **Single-expression arrows (`rubico/no-block-arrow`):** no `=> { ... }` blocks; hoist curried stage helpers to the module. Keep a block body only for a factory that creates shared non-function, non-pipeline `const` values once (such as prepared statements) and immediately returns `{ ... }`.

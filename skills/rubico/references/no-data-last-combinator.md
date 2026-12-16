@@ -18,7 +18,18 @@ pipe(x, [filter(f)]);
 
 ## Why this rule exists
 
-In `filter(f)(x)` the reader reaches the input only after reading the predicate. With `pipe(x, [filter(f)])` the next operation can be added to the same list without wrapping the previous expression. Use `pipe([source, consume])()` when the source takes no input.
+ESLint flags `filter(f)(x)`. The skill also avoids the eager form `filter(x, f)`. Only `pipe` receives the input, even when there is just one stage. If you are defining a reusable stage without supplying data, use `filter(f)` directly.
+
+For example, start with `pipe(tickets, [filter(isOpen)])`. To investigate missing tickets, insert a `tap` before the filter and set a breakpoint on the log line. Move it after the filter to inspect the remaining tickets.
+
+```js
+pipe(tickets, [
+  tap((items) => console.log("Ticket count", items.length)),
+  filter(isOpen),
+]);
+```
+
+Use `pipe([source, consume])()` when the source takes no input.
 
 ## Real-world examples
 

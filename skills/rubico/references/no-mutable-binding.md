@@ -7,13 +7,13 @@ Use `const` for a stable binding. When a value changes through successive operat
 **Bad**
 
 ```js
-let A = B;
+let A = f(x);
 ```
 
 **Good**
 
 ```js
-const A = B;
+const A = f(x);
 ```
 
 ## Why this rule exists

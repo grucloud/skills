@@ -8,14 +8,13 @@ Give the consumer the selected value. Let each caller choose how to obtain it.
 
 ```js
 const A = (select) => pipe([select, B]);
-A(get("C"));
+const h = A(get("C"));
 ```
 
 **Good**
 
 ```js
-const A = B;
-pipe([get("C"), A]);
+const h = pipe([get("C"), B]);
 ```
 
 ## Why this rule exists
@@ -28,12 +27,11 @@ A loader that accepts a selector has to build a pipeline before it can do its jo
 
 ```js
 const lookup = (select) => pipe([select, loadUser]);
-lookup(get("userId"));
+const loadRequestUser = lookup(get("userId"));
 ```
 
 **Good**
 
 ```js
-const lookup = loadUser;
-pipe([get("userId"), lookup]);
+const loadRequestUser = pipe([get("userId"), loadUser]);
 ```
