@@ -26,7 +26,7 @@ Pass raw data into `pipe(a, [f, g])` and transform it left-to-right through stag
   - Bad: `pipe({ b: f(a) }, [g])` → Good: `pipe(a, [all({ b: f }), g])`
   - Bad: `pipe(undefined, [f, g])` → Good: `pipe([f, g])()`
 - **No function as eager pipe input (`rubico/no-eager-function-pipe`):** `pipe(f, [g])` composes instead of executing.
-  - Bad: `pipe(f, [g])` → Good: `pipe([f, g])()` or `pipe([g])(f)`
+  - Bad: `pipe(f, [g])` → Good: `pipe([f, g])()` (to run `f()` then `g`) or `const h = pipe([g]); h(f)` (to pass the function `f` itself into `g`)
 - **Data-first combinators (`rubico/no-data-last-combinator`):** feed data through `pipe` instead of `combinator(cfg)(a)`. Zero-arg `pipe([f, g])()` is allowed.
   - Bad: `switchCase([f, g, h])(a)` → Good: `pipe(a, [switchCase([f, g, h])])`
   - Bad: `filter(f)(a)` → Good: `pipe(a, [filter(f)])`
@@ -70,6 +70,8 @@ Pass raw data into `pipe(a, [f, g])` and transform it left-to-right through stag
   - Bad: `(a) => f(a)` → Good: `f`
 - **Method calls on the piped value (`rubico/no-method-wrapper`):**
   - Bad: `(a) => a.f(b)` → Good: `callProp("f", b)`
+- **Chained transform methods (`rubico/no-method-chain`):** replace chained string/array transform methods (`split`, `join`, `slice`, `trim`, `toLowerCase`, `toUpperCase`, `replace`, `replaceAll`, `startsWith`, `endsWith`, `at`, `reverse`, `sort`) on calls or array literals with `pipe([..., callProp(...)])`.
+  - Bad: `f(a).split("/").join("-")` / `[a, b].join(".")` → Good: `pipe(a, [f, callProp("split", "/"), callProp("join", "-")])` / `pipe([() => [a, b], callProp("join", ".")])()`
 - **Dynamic key lookup (`rubico/no-dynamic-bracket-lookup`):** read variable keys with `get([k])` rather than `a[b]` inside a lambda.
   - Bad: `(b) => a[b]` → Good: `pipe(a, [get([b])])`
   - Bad: `(a) => a[b]` → Good: `get([b])`
@@ -155,6 +157,7 @@ Pass raw data into `pipe(a, [f, g])` and transform it left-to-right through stag
 | `rubico/no-manual-spread-assign` | `({ a, ...b }) => ({ ...b, a: f(a) })` | `assign({ a: pipe([get("a"), f]) })` |
 | `rubico/no-map-get` | `map(get("a"))` | `pluck("a")` |
 | `rubico/no-map-tap` | `map(tap(f))` | `forEach(f)` |
+| `rubico/no-method-chain` | `f(a).split("/").join("-")` / `[a, b].join(".")` | `pipe(a, [f, callProp("split", "/"), callProp("join", "-")])` |
 | `rubico/no-method-wrapper` | `(a) => a.f(b)` | `callProp("f", b)` |
 | `rubico/no-mutable-binding` | `let a = b` / `var a = b` | `const` + `pipe` / `assign` / `all` |
 | `rubico/no-nested-call-arrow` | `(a) => g(f(a))` | `pipe([f, g])` |
