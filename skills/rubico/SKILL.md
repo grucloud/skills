@@ -65,7 +65,7 @@ Set a breakpoint on the `console.log` line and inspect `invoice` before stepping
 **Only `pipe` takes eager data.** Pass the raw input to `pipe` and configure other Rubico combinators as stages. Keep the pipeline even for one operation so you can insert a `tap`, set a breakpoint in its callback, or add a stage without rewriting the call.
 
 - **Execute now.** Bad: `map(rows, f)` or `map(f)(rows)` → Good: `pipe(rows, [map(f)])`
-- **Define a reusable stage.** Bad: `pipe([map(f)])` → Good: `map(f)`
+- **Define a reusable stage.** Both `map(f)` and `pipe([map(f)])` are valid.
 
 - **Raw input first (`rubico/no-eager-computed-pipe`)** ([details](references/no-eager-computed-pipe.md)): start eager `pipe` from the raw value (`a`), not a computed call, template interpolation, indexed lookup, member access, `undefined`, or an object with computed fields. Exempts `Promise.resolve(a)`, `process.env`, and `process.argv`.
   - Bad: `pipe(f(a), [g])` → Good: `pipe(a, [f, g])`
