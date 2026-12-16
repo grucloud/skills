@@ -18,23 +18,7 @@ isString;
 
 ## Why this rule exists
 
-### 1. Keep type checks reusable
-
 A named predicate removes the parameter, comparison and repeated type string from each callback. Verify the accepted domain first. Rubico `isString` also accepts boxed strings, while the primitive `typeof` check excludes them.
-
-### 2. Inspect the pipeline
-
-Inspect the selected label before testing its type. A missing field and a numeric label both fail the predicate but require different fixes.
-
-```js
-pipe([
-  get("label"),
-  tap((label) => console.log("Selected label", label)),
-  isString,
-]);
-```
-
-Set a breakpoint on the `console.log` line inside `tap`. Remove the tap after diagnosis.
 
 ## Real-world examples
 

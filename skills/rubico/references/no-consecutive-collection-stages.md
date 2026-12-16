@@ -22,7 +22,7 @@ pipe([map(pipe([A, B]))]);
 
 Two maps build a whole intermediate array. One map with a small pipeline describes the work for each item. Combining stages can change callback order and short-circuit work. Keep `map` followed by `filter` separate when the result must contain transformed items.
 
-### 2. Inspect the pipeline
+### 2. Inspect one row or the entire batch
 
 Inspect one parsed row at a time inside the mapper. To inspect the entire parsed batch, keep two maps and put the tap between them.
 
@@ -35,8 +35,6 @@ map(
   ])
 );
 ```
-
-Set a breakpoint on the `console.log` line inside `tap`. Remove the tap after diagnosis.
 
 ## Real-world examples
 

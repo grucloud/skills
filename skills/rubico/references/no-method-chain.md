@@ -18,24 +18,7 @@ pipe([f, callProp("trim"), callProp("toLowerCase")]);
 
 ## Why this rule exists
 
-### 1. Make intermediate results accessible
-
 A chain such as `normalize(path).split("/").join("-")` hides the segments inside one expression. Separate stages let you inspect the segments without splitting the function into temporary assignments. Mutating methods such as `sort` still mutate their receiver.
-
-### 2. Inspect the pipeline
-
-Look for empty segments before joining. A doubled separator can explain an unexpected extra hyphen in the output.
-
-```js
-pipe([
-  normalize,
-  callProp("split", "/"),
-  tap((segments) => console.log("Path segments", segments)),
-  callProp("join", "-"),
-]);
-```
-
-Set a breakpoint on the `console.log` line inside `tap`. Remove the tap after diagnosis.
 
 ## Real-world examples
 
@@ -49,18 +32,6 @@ Set a breakpoint on the `console.log` line inside `tap`. Remove the tap after di
 
 ```js
 pipe([readTitle, callProp("trim"), callProp("toLowerCase")]);
-```
-
-**Bad**
-
-```js
-(x) => decodeCode(x).trim().toUpperCase();
-```
-
-**Good**
-
-```js
-pipe([decodeCode, callProp("trim"), callProp("toUpperCase")]);
 ```
 
 **Bad**

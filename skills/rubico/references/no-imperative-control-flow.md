@@ -22,7 +22,7 @@ pipe([A, B]);
 
 A function that loads, branches and handles errors forces readers to track several paths at once. Named stages let you test the loader, each branch and recovery independently. Use `map.series` for ordered asynchronous work. A pipeline can return synchronously, so preserve a promised return when the caller requires one.
 
-### 2. Inspect the pipeline
+### 2. Trace a single branch
 
 Place a tap only in the cache-hit branch. If the breakpoint never fires, check the predicate before investigating the cache reader.
 
@@ -36,8 +36,6 @@ switchCase([
   fetchPage,
 ]);
 ```
-
-Set a breakpoint on the `console.log` line inside `tap`. Remove the tap after diagnosis.
 
 ## Real-world examples
 
@@ -79,3 +77,25 @@ for (const row of rows) saveSync(row);
 ```js
 pipe(rows, [forEach(saveSync)]);
 ```
+
+### Recover from a parsing error
+
+**Bad**
+
+```js
+function readSettings(text) {
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    return defaults;
+  }
+}
+```
+
+**Good**
+
+```js
+const readSettings = tryCatch(JSON.parse, () => defaults);
+```
+
+Keep validation outside this recovery step so a validation error still reaches the caller.

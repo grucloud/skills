@@ -21,25 +21,9 @@ pipe([A, B]);
 
 ## Why this rule exists
 
-### 1. Remove temporary variables
-
 The block requires the reader to follow a parameter, a local variable and a return statement to discover two operations. `pipe([A, B])` lists those operations in execution order. Keep a factory block when it prepares shared resources once and immediately returns an object of methods.
 
-### 2. Inspect the pipeline
-
-Check whether the invoice already has missing lines before calculating the total. The tap gives you access to the parsed invoice without restoring a local variable.
-
-```js
-pipe([
-  parseInvoice,
-  tap((invoice) => console.log("Line count", invoice.lines.length)),
-  totalLines,
-]);
-```
-
-Set a breakpoint on the `console.log` line inside `tap`. Remove the tap after diagnosis.
-
-## Real-world examples
+## Real-world example
 
 **Bad**
 
@@ -54,34 +38,4 @@ Set a breakpoint on the `console.log` line inside `tap`. Remove the tap after di
 
 ```js
 pipe([parseInvoice, totalLines]);
-```
-
-**Bad**
-
-```js
-(x) => {
-  const y = readManifest(x);
-  return verifyVersion(y);
-};
-```
-
-**Good**
-
-```js
-pipe([readManifest, verifyVersion]);
-```
-
-**Bad**
-
-```js
-(x) => {
-  const y = decodeImage(x);
-  return resizeImage(y);
-};
-```
-
-**Good**
-
-```js
-pipe([decodeImage, resizeImage]);
 ```

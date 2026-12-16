@@ -18,23 +18,7 @@ const A = B;
 
 ## Why this rule exists
 
-### 1. Remove assignments that only pass values forward
-
 Reusing `total` for the subtotal and final amount forces the reader to track its meaning line by line. `pipe(cart, [subtotal, addTax])` makes the order explicit without naming either intermediate result. Declaring an object with `const` still allows its properties to change.
-
-### 2. Inspect the pipeline
-
-Inspect the subtotal before tax. The log can be removed without changing an assignment or adding a return statement.
-
-```js
-pipe(cart, [
-  subtotal,
-  tap((amount) => console.log("Before tax", amount)),
-  addTax,
-]);
-```
-
-Set a breakpoint on the `console.log` line inside `tap`. Remove the tap after diagnosis.
 
 ## Real-world examples
 

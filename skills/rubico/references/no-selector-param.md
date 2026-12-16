@@ -20,25 +20,9 @@ pipe([get("C"), A]);
 
 ## Why this rule exists
 
-### 1. Keep the consumer independent of the record
-
 A loader that accepts a selector has to build a pipeline before it can do its job. A loader that accepts an ID works directly with an ID and can also follow `get("userId")` or `get("owner.id")`. This removes a function parameter and a configuration call.
 
-### 2. Inspect the pipeline
-
-Inspect the ID after selection. If it is missing, correct the caller’s field path before changing the loader.
-
-```js
-pipe([
-  get("userId"),
-  tap((id) => console.log("Selected user ID", id)),
-  loadUser,
-]);
-```
-
-Set a breakpoint on the `console.log` line inside `tap`. Remove the tap after diagnosis.
-
-## Real-world examples
+## Real-world example
 
 **Bad**
 
@@ -52,32 +36,4 @@ lookup(get("userId"));
 ```js
 const lookup = loadUser;
 pipe([get("userId"), lookup]);
-```
-
-**Bad**
-
-```js
-const price = (select) => pipe([select, formatMoney]);
-price(get("total"));
-```
-
-**Good**
-
-```js
-const price = formatMoney;
-pipe([get("total"), price]);
-```
-
-**Bad**
-
-```js
-const render = (select) => pipe([select, renderAvatar]);
-render(get("photo"));
-```
-
-**Good**
-
-```js
-const render = renderAvatar;
-pipe([get("photo"), render]);
 ```

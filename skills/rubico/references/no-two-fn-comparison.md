@@ -22,7 +22,7 @@ pipe([all([get("a"), get("b")]), ([a, b]) => eq(a, b)]);
 
 In Rubico 2.24.0 the second resolver can receive `undefined` on a unary call. Resolving both fields together avoids that ambiguity. The extra stage makes the order visible, which matters for comparisons such as `lt` and `gte`.
 
-### 2. Inspect the pipeline
+### 2. Check the operand order
 
 Inspect the pair before destructuring. For `lt(used, quota)`, the first entry must be usage and the second must be the limit. Check equality at the quota boundary.
 
@@ -33,8 +33,6 @@ pipe([
   ([used, quota]) => lt(used, quota),
 ]);
 ```
-
-Set a breakpoint on the `console.log` line inside `tap`. Remove the tap after diagnosis.
 
 ## Real-world examples
 
