@@ -21,33 +21,55 @@ Start every eager `pipe(a, [...])` from the raw input `a`, not a pre-computed ex
 
 ## Why this rule exists
 
-1. **Debug-friendly pipelines (`tap` logging & breakpoints):**
-   When every computation is a stage inside `[...]`, you can drop `tap(console.log)` or a `debugger` / breakpoint stage between *any* two steps — including right after the raw input — without restructuring your code or introducing temporary variables:
+### 1. Remove temporary variables
 
-   ```js
-   pipe(url, [
-     tap((raw) => console.log("input:", raw)), // inspect raw input
-     fetch,
-     tap((res) => console.log("status:", res.status)), // or set a breakpoint here
-     callProp("json"),
-   ]);
-   ```
+Keep the computation inside the pipeline. Both examples below run `f(a)` before the pipeline starts.
 
-   If you wrote `pipe(await fetch(url), [callProp("json")])`, the `fetch` call happens before `pipe` even starts, so you cannot tap its argument or insert a pipeline stage before it.
+```js
+// Bad
+const h = (a) => {
+  const x = f(a);
+  return pipe(x, [g]);
+};
+```
 
-2. **Safe `tryCatch` error boundaries:**
-   An expression in `pipe(f(a), [tryCatch(g, h)])` runs *before* `pipe` is entered. If `f(a)` throws synchronously or returns a rejected Promise, `pipe` rejects before `tryCatch` ever runs:
+```js
+// Bad
+const h = (a) => pipe(f(a), [g]);
+```
 
-   ```js
-   // Bad: if reader.cancel() rejects, tryCatch never catches it
-   pipe(reader.cancel(), [tryCatch(identity, () => undefined)]);
+```js
+// Good
+const h = pipe([f, g]);
+```
 
-   // Good: reader enters tryCatch first, so rejection is handled
-   pipe(reader, [tryCatch((r) => r.cancel(), () => undefined)]);
-   ```
+When the input is already available, use `pipe(a, [f, g])`. When defining a reusable function, `pipe([f, g])` removes the temporary variable, the explicit return, and the forwarding arrow.
 
-3. **Smaller, flatter functions:**
-   Extracting temporary `const` variables (`const x = f(a); return pipe(x, [g]);`) or nesting `a.b` / `f(a)` across lines inflates function bodies. Pushing every derivation into the stage list keeps functions a single expression.
+The ESLint rule checks the expression passed to `pipe`. It cannot tell that `x` was computed earlier. Moving `f(a)` into a temporary variable still violates the skill’s guidance.
+
+### 2. Inspect any stage
+
+To inspect the result of `f`, insert a temporary `tap` between `f` and `g`. Set a breakpoint on the log line to inspect `x` before `g` receives it. Move the tap before `f` to inspect the raw input.
+
+```js
+const h = pipe([
+  f,
+  tap((x) => console.log("After f", x)),
+  g,
+]);
+```
+
+### 3. Handle failures where they occur
+
+In `pipe(f(a), [tryCatch(g, h)])`, a synchronous throw from `f` occurs before JavaScript calls `pipe`. If `f` returns a rejected promise, the pipeline skips the stage containing `tryCatch`. Wrap the operation that can fail.
+
+```js
+// Bad
+pipe(reader.cancel(), [tryCatch(identity, () => undefined)]);
+
+// Good
+pipe(reader, [tryCatch(callProp("cancel"), () => undefined)]);
+```
 
 ---
 
@@ -73,7 +95,7 @@ const fetchDirectory = pipe([
 // Bad: pre-computed object before pipe
 pipe(
   {
-    domains: parseList(process.env.ACME_DOMAINS),
+    domains: parseList(process.env.ACME_DOMAINS ?? ""),
     httpPort: Number(process.env.HTTP_PORT ?? 80),
   },
   [tryCatch(startServer, onError)],
@@ -94,17 +116,15 @@ pipe(process.env, [
 
 ```js
 // Bad
-const getEvents = ({ id, url }) =>
-  pipe(url.searchParams, [Object.fromEntries, validateRange]);
+const getEvents = (request) =>
+  pipe(request.url.searchParams, [Object.fromEntries, validateRange]);
 
 // Good
-const getEvents = ({ id, url }) =>
-  pipe(url, [
-    get("searchParams"),
-    Object.fromEntries,
-    tap((params) => console.log("query:", params)),
-    validateRange,
-  ]);
+const getEvents = pipe([
+  get("url.searchParams"),
+  Object.fromEntries,
+  validateRange,
+]);
 ```
 
 ### 4. Reading a byte from a binary `Buffer` (DER / ASN.1 parsing)

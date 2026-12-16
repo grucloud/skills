@@ -17,24 +17,36 @@ In Rubico, `pipe` is polymorphic on its first argument:
 
 ## Why this rule exists
 
-1. **Prevents silent no-op bugs:**
-   `pipe(getResponse, [respond, createServer])` does **not** run `getResponse()` and does **not** pass `getResponse` into `respond` — it returns an uncalled composed function. Your tests or startup code silently skip execution without throwing an error.
+### 1. Decide whether to call the function or pass it along
 
-2. **Debug-friendly execution (`tap` logging & breakpoints):**
-   Writing `pipe([f, g])()` makes the pipeline explicit and runnable: you can drop `tap(console.log)` or set a debugger breakpoint right after `f` to inspect what `f()` returned before `g` receives it:
+`pipe(f, [g])` returns a function immediately. Neither stage runs at that point. In Rubico 2.24.0, calling the returned function can also fail because the stage array is treated as a callable.
 
-   ```js
-   pipe([
-     f,
-     tap((x) => console.log("after f:", x)), // inspect f()'s return value
-     g,
-   ])();
-   ```
+If `f` produces the input, put it first in the stage list. Use `pipe([f, g])` to define the pipeline and `pipe([f, g])()` to run it immediately.
 
-   And when passing a handler function `f` through configuration/server stages (`const h = pipe([g1, g2]); h(f)`), naming the composed pipeline lets you log or break on `f` and its transformed wrapper cleanly without overloading `pipe`'s first argument.
+If `f` is itself the input, pass it to the consumer. For a single wrapper, `g(f)` is the shortest form. For multiple wrappers, define the pipeline once and call it with `f`.
 
-3. **Clear separation between composition and invocation:**
-   Zero-arg invocation `pipe([...])()` immediately signals "run a pipeline with no initial input", while `pipe([...])` always means "build a reusable stage" — reducing cognitive load and keeping functions concise.
+### 2. Inspect the right value
+
+To inspect the **result** of the producer, set a breakpoint on the log line after `f`. The tap receives the resolved value and passes it to `g`.
+
+```js
+pipe([
+  f,
+  tap((value) => console.log("After f", value)),
+  g,
+])();
+```
+
+To inspect the **function itself**, place the tap before the first wrapper. The debugger can inspect the handler without invoking it.
+
+```js
+const buildServer = pipe([
+  tap((handler) => console.log("Handler", handler.name)),
+  withCors,
+  createHttpServer,
+]);
+buildServer(handleRequest);
+```
 
 ---
 
@@ -43,7 +55,7 @@ In Rubico, `pipe` is polymorphic on its first argument:
 ### 1. Zero-argument server / test setup
 
 ```js
-// Bad: looks like eager pipe, actually composes createAcmeServer + testOrder without running
+// Bad: the server never starts
 pipe(createAcmeServer, [
   testOrder,
   closeServer,
@@ -72,7 +84,7 @@ const sendSigned = (payload) =>
 const sendSigned = (payload) =>
   pipe([
     getFreshNonce,
-    tap((nonce) => console.log("nonce:", nonce)),
+    tap((nonce) => console.log("Nonce length", nonce.length)),
     (nonce) => signJws({ payload, nonce }),
     postToAcme,
   ])();
@@ -83,7 +95,7 @@ const sendSigned = (payload) =>
 When you genuinely want to transform/pass a *function* value `handleRequest` through stages (never calling `handleRequest()` upfront):
 
 ```js
-// Bad: ambiguous and flagged because handleRequest is a function
+// Bad: withCors never receives the handler
 pipe(handleRequest, [withCors, createHttpServer]);
 
 // Good: name the pipeline clearly, then call it with handleRequest
