@@ -144,6 +144,10 @@ const readTlvLength = ({ buf, offset }) =>
 
 ### 5. AST / object property traversal (ESLint rules)
 
+When `node.body` is `undefined`, reading `node.body.properties` throws a `TypeError` before `pipe` starts. Using `get("body.properties")` avoids that crash by returning `undefined` for the missing path.
+
+The array check makes a missing property list return `false` and prevents `every` from passing `undefined` to `isIdentProp`. An empty array still passes `every`.
+
 ```js
 // Bad
 const matchesKeys = (node) =>
@@ -152,7 +156,7 @@ const matchesKeys = (node) =>
 // Good
 const matchesKeys = pipe([
   get("body.properties"),
-  every(isIdentProp),
+  and([Array.isArray, every(isIdentProp)]),
 ]);
 ```
 
