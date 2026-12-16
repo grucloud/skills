@@ -34,6 +34,8 @@ pipe([
 ]);
 ```
 
+Naming the resolvers does not change which arguments they receive. Given `const used = get("used"), quota = get("quota")`, use `pipe([all([used, quota]), ([a, b]) => lt(a, b)])` instead of `lt(used, quota)`.
+
 ## Real-world examples
 
 **Bad**

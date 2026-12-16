@@ -2,6 +2,8 @@
 
 Never pass a function (arrow, function expression, or variable/declaration holding a function) as the eager first argument of `pipe(f, [g])`.
 
+A configured combinator is also a function. Given `const render = map(renderCard)`, use `pipe(products, [render, display])`. Passing `render` as the eager input would leave the pipeline unexecuted.
+
 ## Formal patterns
 
 In Rubico, `pipe` is polymorphic on its first argument:

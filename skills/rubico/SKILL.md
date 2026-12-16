@@ -26,6 +26,7 @@ export default [...rubico.configs.recommended];
 | [`rubico/no-destructure-call`](references/no-destructure-call.md) | `({ a }) => f(a)` / `({ a }) => f(a.b)` | `pipe([get("a"), f])` / `pipe([get("a.b"), f])` |
 | [`rubico/no-destructure-pipe-wrapper`](references/no-destructure-pipe-wrapper.md) | `({ a }) => pipe(a, [f])` | `pipe([get("a"), f])` |
 | [`rubico/no-dynamic-bracket-lookup`](references/no-dynamic-bracket-lookup.md) | `(b) => a[b]` / `(a) => a[b]` | `(b) => pipe(a, [get([b])])` / `get([b])` |
+| [`rubico/no-eager-combinator`](references/no-eager-combinator.md) | `map(rows, f)` | `pipe(rows, [map(f)])` |
 | [`rubico/no-eager-computed-pipe`](references/no-eager-computed-pipe.md) | `pipe(f(a), [g])` / `pipe(a.b, [f])` | `pipe(a, [f, g])` / `pipe(a, [get("b"), f])` |
 | [`rubico/no-eager-function-pipe`](references/no-eager-function-pipe.md) | `pipe(f, [g])` | `pipe([f, g])()` |
 | [`rubico/no-filter-not`](references/no-filter-not.md) | `filter(not(f))` | `filterOut(f)` |
@@ -55,12 +56,12 @@ export default [...rubico.configs.recommended];
 
 ## 1. DATA FIRST
 
-**Only `pipe` takes eager data.** Pass the raw input to `pipe` and configure other Rubico combinators as stages. Keep the pipeline even for one operation so you can insert a `tap`, set a breakpoint in its callback, or add a stage without rewriting the call.
+**Only `pipe` takes eager data.** See [`rubico/no-eager-combinator`](references/no-eager-combinator.md). Pass the raw input to `pipe` and configure other Rubico combinators as stages. Keep the pipeline even for one operation so you can insert a `tap`, set a breakpoint in its callback, or add a stage without rewriting the call.
 
 - **Execute now.** Bad: `map(rows, f)` or `map(f)(rows)` → Good: `pipe(rows, [map(f)])`
 - **Define a reusable stage.** Both `map(f)` and `pipe([map(f)])` are valid.
 
-- **Raw input first (`rubico/no-eager-computed-pipe`)** ([details](references/no-eager-computed-pipe.md)): start eager `pipe` from the raw value (`a`), not a computed call, template interpolation, indexed lookup, member access, `undefined`, or an object with computed fields. Exempts `Promise.resolve(a)`, `process.env`, and `process.argv`.
+- **Raw input first (`rubico/no-eager-computed-pipe`)** ([details](references/no-eager-computed-pipe.md)): start eager `pipe` from the raw value (`a`), not a computed call, constructor, arithmetic expression, template interpolation, indexed lookup, member access, `undefined`, or an object with computed fields. Exempts `Promise.resolve(a)`, `process.env`, and `process.argv`.
   - Bad: `pipe(f(a), [g])` → Good: `pipe(a, [f, g])`
   - Bad: `pipe(a.b, [f])` → Good: `pipe(a, [get("b"), f])`
   - Bad: `pipe(a[b], [f])` → Good: `pipe(a, [callProp("at", b), f])` or `pipe(a, [get([b]), f])`
@@ -114,7 +115,7 @@ export default [...rubico.configs.recommended];
 
 ## 4. Stages & lookups
 
-- **Drop redundant wrappers (`rubico/no-passthrough-wrapper`):** pass functions directly. Keep `(a) => b.f(a)` when `this` binding matters, and `() => f()` when discarding the stage input.
+- **Drop redundant wrappers (`rubico/no-passthrough-wrapper`):** pass functions directly when extra arguments are harmless. Keep `map(x => parseInt(x))` to discard the index, `(a) => b.f(a)` when `this` binding matters, and `() => f()` when discarding the stage input.
   - Bad: `(a) => a` → Good: `identity`
   - Bad: `(a) => f(a)` → Good: `f`
 - **Method calls on the piped value (`rubico/no-method-wrapper`):**
@@ -137,7 +138,7 @@ export default [...rubico.configs.recommended];
   - Bad: `map(tap(f))` → Good: `forEach(f)`
 - **Use Rubico collection combinators (`rubico/no-callprop-collection`):** use `map`, `filter`, `every`, `some`, `forEach`, `flatMap`, `reduce` directly instead of `callProp(...)`.
   - Bad: `callProp("map", f)` → Good: `map(f)`
-- **Fuse safe adjacent collection stages (`rubico/no-consecutive-collection-stages`):** combine adjacent unary stages when equivalent; leave stages separated by `tap(...)` or `[map(f), filter(g)]` untouched (`map` + `filter` returns `f(x)`, while `filter(pipe([f, g]))` returns `x`).
+- **Fuse safe adjacent collection stages (`rubico/no-consecutive-collection-stages`):** combine only pure unary callbacks. Keep separate stages when callbacks use the index or collection, or when execution order matters. Leave stages separated by `tap(...)` or `[map(f), filter(g)]` untouched (`map` + `filter` returns `f(x)`, while `filter(pipe([f, g]))` returns `x`).
   - Bad: `[map(f), map(g)]` → Good: `[map(pipe([f, g]))]`
   - Bad: `[filter(f), filter(g)]` → Good: `[filter(and([f, g]))]`
   - Bad: `[map(f), some(g)]` → Good: `[some(pipe([f, g]))]`

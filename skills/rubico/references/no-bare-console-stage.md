@@ -18,7 +18,7 @@ pipe([A, tap((x) => console.log(x)), B]);
 
 ## Why this rule exists
 
-A bare `console.log` returns `undefined`, so the next stage loses its input. A successful `tap` passes that input through. Adding a log takes one line and leaves both neighboring functions unchanged.
+Both `pipe([parseCSV, console.log, validateRows])` and the equivalent logging arrow lose the parsed rows. A bare `console.log` returns `undefined`, so the next stage loses its input. A successful `tap` passes that input through. Adding a log takes one line and leaves both neighboring functions unchanged.
 
 ## Real-world example
 

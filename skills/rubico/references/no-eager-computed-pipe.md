@@ -7,6 +7,9 @@ Start every eager `pipe(a, [...])` from the raw input `a`, not a pre-computed ex
 | Pattern | Bad | Good |
 | --- | --- | --- |
 | Call expression | `pipe(f(a), [g])` | `pipe(a, [f, g])` |
+| Arithmetic | `pipe(a + b, [f])` | `pipe(a, [x => x + b, f])` |
+| Constructor | `pipe(new URL(text), [f])` | `pipe(text, [value => new URL(value), f])` |
+| Nested field | `pipe({ id: row.id }, [f])` | `pipe(row, [pick(["id"]), f])` |
 | Member access | `pipe(a.b, [f])` | `pipe(a, [get("b"), f])` |
 | Indexed lookup | `pipe(a[b], [f])` | `pipe(a, [callProp("at", b), f])` or `pipe(a, [get([b]), f])` |
 | Template interpolation | ``pipe(`${a}b`, [f])`` | `pipe(a, [append("b"), f])` |
@@ -45,7 +48,7 @@ const h = pipe([f, g]);
 
 When the input is already available, use `pipe(a, [f, g])`. When defining a reusable function, `pipe([f, g])` removes the temporary variable, the explicit return, and the forwarding arrow.
 
-The ESLint rule checks the expression passed to `pipe`. It cannot tell that `x` was computed earlier. Moving `f(a)` into a temporary variable still violates the skill’s guidance.
+ESLint also checks a computed `const` used only as the input of the immediately following pipeline statement. Shared bindings and computations farther away need manual review.
 
 ### 2. Inspect any stage
 
