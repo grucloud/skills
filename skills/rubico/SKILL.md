@@ -18,14 +18,14 @@ export default [...rubico.configs.recommended];
 
 Pass raw data into `pipe(a, [f, g])` and transform it left-to-right through stages. Never pre-compute inputs before entering `pipe`, feed functions as eager data, or call combinators data-last.
 
-- **Raw input first (`rubico/no-eager-computed-pipe`):** start eager `pipe` from the raw value (`a`), not a computed call, template interpolation, indexed lookup, member access, `undefined`, or an object with computed fields. Exempts `Promise.resolve(a)`, `process.env`, and `process.argv`.
+- **Raw input first (`rubico/no-eager-computed-pipe`)** ([details](references/no-eager-computed-pipe.md)): start eager `pipe` from the raw value (`a`), not a computed call, template interpolation, indexed lookup, member access, `undefined`, or an object with computed fields. Exempts `Promise.resolve(a)`, `process.env`, and `process.argv`.
   - Bad: `pipe(f(a), [g])` → Good: `pipe(a, [f, g])`
   - Bad: `pipe(a.b, [f])` → Good: `pipe(a, [get("b"), f])`
   - Bad: `pipe(a[b], [f])` → Good: `pipe(a, [callProp("at", b), f])` or `pipe(a, [get([b]), f])`
   - Bad: ``pipe(`${a}b`, [f])`` → Good: `pipe(a, [append("b"), f])`
   - Bad: `pipe({ b: f(a) }, [g])` → Good: `pipe(a, [all({ b: f }), g])`
   - Bad: `pipe(undefined, [f, g])` → Good: `pipe([f, g])()`
-- **No function as eager pipe input (`rubico/no-eager-function-pipe`):** `pipe(f, [g])` composes instead of executing.
+- **No function as eager pipe input (`rubico/no-eager-function-pipe`)** ([details](references/no-eager-function-pipe.md)): `pipe(f, [g])` composes instead of executing.
   - Bad: `pipe(f, [g])` → Good: `pipe([f, g])()` (to run `f()` then `g`) or `const h = pipe([g]); h(f)` (to pass the function `f` itself into `g`)
 - **Data-first combinators (`rubico/no-data-last-combinator`):** feed data through `pipe` instead of `combinator(cfg)(a)`. Zero-arg `pipe([f, g])()` is allowed.
   - Bad: `switchCase([f, g, h])(a)` → Good: `pipe(a, [switchCase([f, g, h])])`
@@ -43,7 +43,13 @@ Pass raw data into `pipe(a, [f, g])` and transform it left-to-right through stag
 
 ## 2. Function design & currying
 
-- **Separate config from piped data:** curry fixed configuration first (`({ a }) => pipe([f, g])` or `(a) => (b) => ...`) so every function drops cleanly into `pipe`, `assign`, `all`, or `map`.
+- **Separate config from piped data:** curry fixed configuration `c` first so every function returns a unary stage over the changing piped data `a` and drops directly into `pipe`, `assign`, `all`, or `map` without a repacking wrapper lambda:
+  - Formal (`c` = config, `a` = piped data, `f`, `g` = stages):
+    - Bad: `const h = ({ c, a }) => f(c, a);` called as `pipe(a, [(x) => h({ c, a: x }), g]);`
+    - Good: `const h = ({ c }) => (a) => f(c, a);` called as `pipe(a, [h({ c }), g]);`
+  - `joinIn` (fixed file name vs. piped directory):
+    - Bad: `const joinPath = (dir, file) => join(dir, file);` called as `assign({ path: ({ dir }) => joinPath(dir, "account.json") });`
+    - Good: `const joinIn = (file) => (dir) => join(dir, file);` called as `assign({ path: pipe([get("dir"), joinIn("account.json")]) });`
 - **Single parameter or options object:** prefer `(a) => ...` or `({ a, b }) => ...` over positional `(a, b) => ...`, and take dependencies as parameters rather than reading module globals.
 - **No selector parameters (`rubico/no-selector-param`):** take the value directly and let the caller compose `pipe([get("a"), g])`.
   - Bad: `const f = (g) => pipe([g, h])` → Good: `const f = pipe([h])`, called via `pipe([get("a"), f])`
